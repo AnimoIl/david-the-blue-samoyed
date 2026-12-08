@@ -1,0 +1,108 @@
+import { test, expect } from '@playwright/test'
+import { mockGallery } from './helpers/gallery'
+
+test('VI / EN switches all seven sections, accessible labels and document metadata', async ({ page }) => {
+  await mockGallery(page)
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
+  await expect(page.getByRole('button', { name: 'Tiếng Việt', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#about h2')).toHaveText('Làm quen David')
+
+  const english = page.getByRole('button', { name: 'English', exact: true })
+  await english.focus()
+  await page.keyboard.press('Enter')
+  await expect(english).toBeFocused()
+  await expect(english).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveTitle('David — The Blue Samoyed | Fursona Portfolio')
+  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_US')
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Welcome to David/)
+  await expect(page.locator('.hero-intro')).toContainText('So happy you found your way')
+  await expect(page.locator('#about h2')).toHaveText('Meet David')
+  await expect(page.locator('#food h2')).toHaveText('Snack Station')
+  await expect(page.locator('#music h2')).toHaveText('David’s Playlist')
+  await expect(page.locator('#movies h2')).toHaveText('Movie Night')
+  await expect(page.locator('#gallery h2')).toHaveText('Fluffy Memories')
+  await expect(page.locator('#contact h2')).toHaveText('Woof at Me!')
+  await expect(page.getByRole('button', { name: 'Switch to night mode' })).toBeVisible()
+  await expect(page.locator('.about-story')).toContainText('English teaching')
+  await expect(page.locator('.snack-tea')).toContainText('Black milk tea has my whole heart!')
+  await expect(page.locator('.movie-copy')).toContainText('TVB investigation series')
+  await expect(page.locator('.gallery-empty')).toContainText('waiting for David’s artwork')
+
+  await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
+  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'vi_VN')
+  await expect(page.locator('#contact h2')).toHaveText('Woof với mình nha!')
+  await expect(page.locator('.hero-intro')).toContainText('Chào mừng bạn')
+})
+
+test('language persists after reload and switching preserves affection, sleepy mode, theme and scroll', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Nựng má David' }).click()
+  await page.getByRole('button', { name: 'Chuyển sang ban đêm' }).click()
+  await page.locator('#music').scrollIntoViewIfNeeded()
+  const scrollBefore = await page.evaluate(() => scrollY)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('.affection-counter strong')).toHaveText('1')
+  await expect(page.getByRole('button', { name: 'Switch to day mode' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.cozy-app')).toHaveClass(/is-sleepy/)
+  await expect(page.locator('.speech-bubble')).toHaveText('Zzz… five more minutes, please…')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
+  expect(Math.abs(await page.evaluate(() => scrollY) - scrollBefore)).toBeLessThan(120)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('.affection-counter strong')).toHaveText('1')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('david-language')))).toBe('en')
+})
+
+test('existing speech, hug feedback and gallery filters update immediately when language changes', async ({ page }) => {
+  await mockGallery(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Nựng má David' }).click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('.speech-bubble')).toContainText('Hehe, cheek squishes!')
+  await page.locator('#contact').getByRole('button', { name: 'Send a virtual hug' }).click()
+  await expect(page.locator('.hug-toast')).toContainText('A big hug for you!')
+  await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
+  await expect(page.locator('.hug-toast')).toContainText('Ôm bạn một cái!')
+  await page.getByRole('button', { name: 'Bảng tham chiếu', exact: true }).click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Reference Sheet', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.gallery-empty [role="status"]')).toContainText('No artwork in this pocket yet')
+})
+
+test('invalid saved language falls back to Vietnamese and blocked storage still permits switching', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('david-language', '"unsupported"'))
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
+  await page.evaluate(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage blocked') }, configurable: true }))
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.getByRole('button', { name: 'Squish David’s cheeks' }).click()
+  await expect(page.locator('.affection-counter strong')).toHaveText('1')
+})
+
+test('bilingual gallery captions keep stable category IDs and artist credits', async ({ page }) => {
+  await mockGallery(page, [{
+      id: 'bilingual', category: 'Reference Sheet', image: 'images/gallery/language-fixture.svg',
+      title: { vi: 'Tranh thử nghiệm', en: 'Gallery fixture' },
+      alt: { vi: 'Mô tả thử nghiệm', en: 'Fixture description' },
+      description: { vi: 'Ghi chú thử nghiệm', en: 'Fixture note' },
+      artistName: 'Fixture artist',
+  }])
+  await page.route('**/images/gallery/language-fixture.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#afe2f8"/></svg>' }))
+  await page.goto('/#gallery')
+  await page.getByRole('button', { name: 'Bảng tham chiếu', exact: true }).click()
+  await expect(page.locator('.gallery-polaroid')).toHaveCount(1)
+  await expect(page.locator('.gallery-polaroid')).toContainText('Fixture artist')
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Reference Sheet', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Gallery fixture', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Fixture note')
+  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('alt', 'Fixture description')
+  await expect(page.getByRole('dialog')).toContainText('Artwork by Fixture artist')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Gallery fixture', exact: true })).toBeFocused()
+})

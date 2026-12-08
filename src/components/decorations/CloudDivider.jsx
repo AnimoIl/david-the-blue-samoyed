@@ -1,0 +1,1 @@
+export default function CloudDivider() { return <svg className="cloud-divider" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 80V36Q55-3 116 35Q174-17 243 29Q299-4 362 36Q421-17 487 29Q553-9 615 34Q680-13 747 30Q811-11 875 34Q945-15 1005 31Q1072-8 1139 30Q1204-8 1271 33Q1344-9 1440 32V80Z" fill="currentColor"/></svg> }
